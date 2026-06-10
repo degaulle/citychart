@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every City, Every Year — 5,700 Years of Urbanization</title>
+<style>
+  :root {
+    --bg: #050810;
+    --ink: #e8e3d8;
+    --dim: #8b93a7;
+    --accent: #ffc66e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); }
+  body { font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  #map { position: absolute; inset: 0; cursor: grab; }
+  #map.dragging { cursor: grabbing; }
+
+  .vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(2,4,9,.55) 100%); }
+
+  /* ---------- header ---------- */
+  #title { position: absolute; top: 18px; left: 0; right: 0; text-align: center; pointer-events: none; }
+  #title h1 { font-size: 15px; font-weight: 600; letter-spacing: .42em; text-transform: uppercase; color: var(--ink); opacity: .92; }
+  #title p { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); margin-top: 5px; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: absolute; top: 64px; left: 28px; pointer-events: none; }
+  #year { font-size: 64px; font-weight: 700; line-height: 1; letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 2px 30px rgba(255,180,80,.25); }
+  #year .era { font-size: 22px; font-weight: 500; color: var(--accent); margin-left: 6px; letter-spacing: .08em; }
+  #stats { margin-top: 12px; font-size: 13px; color: var(--dim); line-height: 1.75; }
+  #stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #stats .big-city { color: var(--accent); }
+
+  /* ---------- leaderboard ---------- */
+  #board { position: absolute; top: 64px; right: 28px; width: 215px; pointer-events: none; }
+  #board h3 { font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
+  .brow { display: flex; align-items: baseline; gap: 8px; margin-bottom: 7px; font-size: 12.5px; }
+  .brow .rank { color: var(--dim); width: 14px; font-variant-numeric: tabular-nums; flex: none; }
+  .brow .bname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brow .bpop { margin-left: auto; color: var(--accent); font-variant-numeric: tabular-nums; flex: none; }
+  .brow .bar { position: absolute; left: 0; bottom: -2px; height: 1px; background: linear-gradient(90deg, rgba(255,198,110,.5), transparent); transition: width .3s; }
+  .brow { position: relative; }
+
+  /* ---------- caption ---------- */
+  #caption { position: absolute; bottom: 138px; left: 0; right: 0; text-align: center; pointer-events: none;
+    font-size: 16px; color: var(--ink); opacity: 0; transition: opacity .6s; letter-spacing: .02em; }
+  #caption .cy { color: var(--accent); font-weight: 600; margin-right: 10px; font-variant-numeric: tabular-nums; }
+  #caption.show { opacity: 1; }
+
+  /* ---------- timeline ---------- */
+  #dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 22px 16px;
+    background: linear-gradient(transparent, rgba(3,5,10,.92) 55%); }
+  #controls { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  button.ctl { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); color: var(--ink);
+    border-radius: 8px; min-width: 38px; height: 34px; font-size: 13px; cursor: pointer; padding: 0 10px;
+    font-family: inherit; transition: background .15s; }
+  button.ctl:hover { background: rgba(255,255,255,.13); }
+  button.ctl.primary { background: rgba(255,198,110,.16); border-color: rgba(255,198,110,.45); color: var(--accent); font-size: 15px; }
+  #speedlbl { font-size: 11px; color: var(--dim); min-width: 64px; font-variant-numeric: tabular-nums; }
+  #timeline { width: 100%; height: 66px; display: block; cursor: pointer; }
+  #credit { flex: 1; text-align: center; font-size: 10px; color: rgba(139,147,167,.6); pointer-events: none; line-height: 1.4; }
+  @media (max-width: 900px) { #credit { visibility: hidden; } }
+
+  /* ---------- tooltip ---------- */
+  #tip { position: absolute; pointer-events: none; background: rgba(8,12,22,.94); border: 1px solid rgba(255,198,110,.3);
+    border-radius: 8px; padding: 8px 11px; font-size: 12px; line-height: 1.55; display: none; z-index: 10;
+    box-shadow: 0 6px 24px rgba(0,0,0,.5); max-width: 230px; }
+  #tip .tn { font-weight: 600; font-size: 13px; color: #fff; }
+  #tip .tc { color: var(--dim); }
+  #tip .tp { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+  /* ---------- pinned city card ---------- */
+  #card { position: absolute; left: 28px; top: 218px; width: 252px; background: rgba(8,12,22,.92);
+    border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 14px 16px; display: none;
+    box-shadow: 0 10px 40px rgba(0,0,0,.5); backdrop-filter: blur(6px); }
+  #card .cn { font-size: 17px; font-weight: 650; color: #fff; }
+  #card .cc { font-size: 11.5px; color: var(--dim); margin: 1px 0 8px; }
+  #card .cp { font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+  #card canvas { display: block; width: 100%; height: 56px; }
+  #card .cr { font-size: 10.5px; color: var(--dim); margin-top: 7px; }
+  #card .x { position: absolute; top: 8px; right: 12px; cursor: pointer; color: var(--dim); font-size: 15px; }
+  #card .x:hover { color: #fff; }
+
+  /* ---------- about ---------- */
+  #about { position: absolute; inset: 0; background: rgba(3,5,10,.82); backdrop-filter: blur(8px); display: none;
+    z-index: 20; overflow: auto; }
+  #about .inner { max-width: 560px; margin: 9vh auto; padding: 36px 42px; background: rgba(10,15,26,.95);
+    border: 1px solid rgba(255,255,255,.1); border-radius: 16px; font-size: 13.5px; line-height: 1.75; color: var(--ink); }
+  #about h2 { font-size: 15px; letter-spacing: .3em; text-transform: uppercase; margin-bottom: 16px; color: var(--accent); }
+  #about p { margin-bottom: 12px; }
+  #about a { color: var(--accent); }
+  #about .dim { color: var(--dim); font-size: 12px; }
+  #about kbd { background: rgba(255,255,255,.1); border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+
+  @media (max-width: 760px) {
+    #year { font-size: 42px; }
+    #board { display: none; }
+    #card { display: none !important; }
+    #title h1 { font-size: 11px; letter-spacing: .3em; }
+  }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div class="vignette"></div>
+
+<div id="title">
+  <h1>Every City, Every Year</h1>
+  <p>5,700 years of urbanization &middot; one slider</p>
+</div>
+
+<div id="hud">
+  <div id="year"></div>
+  <div id="stats"></div>
+</div>
+
+<div id="board"><h3>Largest cities</h3><div id="rows"></div></div>
+
+<div id="caption"><span class="cy"></span><span class="ct"></span></div>
+
+<div id="dock">
+  <div id="controls">
+    <button class="ctl primary" id="play" title="space">&#9654;</button>
+    <button class="ctl" id="speed" title="cycle speed">1&times;</button>
+    <span id="speedlbl"></span>
+    <span id="credit">drag to pan &middot; scroll to zoom &middot; click a city &middot; data: Chandler / Modelski via Reba et al. (2016) + UN WUP 2018</span>
+    <button class="ctl" id="restart" title="restart">&#8634;</button>
+    <button class="ctl" id="info">?</button>
+  </div>
+  <canvas id="timeline"></canvas>
+</div>
+
+<div id="tip"></div>
+
+<div id="card">
+  <span class="x">&times;</span>
+  <div class="cn"></div><div class="cc"></div><div class="cp"></div>
+  <canvas width="440" height="112"></canvas>
+  <div class="cr"></div>
+</div>
+
+<div id="about"><div class="inner">
+  <h2>Every City, Every Year</h2>
+  <p>Each point of light is a city with a recorded population — from Uruk in 3700&nbsp;BC to the megacities of AD&nbsp;2000. Size and warmth track population. Scrub the timeline and watch civilization ignite: Mesopotamia first, then the Nile, the Indus, the Yellow River; Rome swells and dims; Baghdad and Kaifeng blaze in the medieval world; then the Industrial Revolution sets the whole map on fire.</p>
+  <p><b>Data.</b> 2,704 cities. Antiquity through 1950: Tertius Chandler's <i>Four Thousand Years of Urban Growth</i> and George Modelski's <i>World Cities</i>, as digitized and geocoded by <a href="https://www.nature.com/articles/sdata201634" target="_blank">Reba, Reitsma &amp; Seto (2016)</a> (CC&nbsp;BY&nbsp;4.0). From 1950 on: <a href="https://population.un.org/wup/" target="_blank">UN World Urbanization Prospects 2018</a> urban <i>agglomeration</i> populations (CC&nbsp;BY&nbsp;3.0&nbsp;IGO) — metro-area figures, the way people actually talk about city size — with the world's 83 largest re-anchored to the UN's <b>2025 revision</b> estimates (as tabulated on <a href="https://en.wikipedia.org/wiki/List_of_largest_cities" target="_blank">Wikipedia's List of largest cities</a>): Jakarta 41.9M, Dhaka 36.6M, Tokyo 33.4M. Populations between recorded years are interpolated. Historical figures are scholarly estimates — treat them as the shape of the story, not a census.</p>
+  <p><b>The fall rule.</b> Once a city has risen above 100,000, it goes dark — a crimson implosion — the moment it drops back below that line: watch Rome in the 5th century. Where a record simply stops mid-decline, the population is <i>estimated</i> (exponential decay, 50-year half-life, marked "estimated" on hover) until it crosses the threshold. Fallen cities re-ignite if the record rises above 100k again.</p>
+  <p><b>The rising bar.</b> From 1800 the display threshold sweeps from 100,000 up to 1,000,000 (complete by 1830); from 1900 it sweeps again to 5,000,000 (complete by 1930). Each era's map shows only its giants, each new one igniting with a flash as it crosses the line — and dots are renormalized so a 1M city in 1850 (or a 5M city today) glows exactly like a 100k city did in antiquity. The "people in recorded cities" total still counts every recorded city.</p>
+  <p><b>Beyond the record.</b> UN agglomeration figures past ~2018 are official projections (the timeline's 2026 endpoint interpolates the UN's 2025&ndash;2030 numbers). The few cities absent from the UN data grow at their last recorded rate, clamped to 0&ndash;2%/yr and marked "estimated" on hover.</p>
+  <p><b>Controls.</b> <kbd>space</kbd> play/pause &middot; <kbd>&larr;</kbd><kbd>&rarr;</kbd> step &middot; drag map to pan &middot; scroll to zoom &middot; hover or click any city for its full history.</p>
+  <p class="dim">Built as a single HTML file. Close this panel and press play.</p>
+</div></div>
+
+<script>
+const CITIES = __CITIES__;
+const LAND = __LAND__;
+</script>
+<script>
+"use strict";
+/* ================= data prep ================= */
+const Y0 = -3700, Y1 = 2026;
+const N = CITIES.length;
+const names = new Array(N), countries = new Array(N), series = new Array(N), others = new Array(N);
+const baseX = new Float64Array(N), baseY = new Float64Array(N);
+const firstYear = new Float64Array(N), lastYear = new Float64Array(N);
+const peakPop = new Float64Array(N);
+
+/* Natural Earth projection (d3-geo polynomial) */
+function projRaw(lonDeg, latDeg) {
+  const l = lonDeg * Math.PI / 180, p = latDeg * Math.PI / 180;
+  const p2 = p * p, p4 = p2 * p2;
+  return [
+    l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
+    p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))
+  ];
+}
+
+for (let i = 0; i < N; i++) {
+  const c = CITIES[i];
+  names[i] = c[0]; countries[i] = c[1]; series[i] = c[4]; others[i] = c[5] || '';
+  const xy = projRaw(c[3], c[2]);
+  baseX[i] = xy[0]; baseY[i] = xy[1];
+  firstYear[i] = c[4][0][0]; lastYear[i] = c[4][c[4].length - 1][0];
+  let pk = 0; for (const [, p] of c[4]) pk = Math.max(pk, p);
+  peakPop[i] = pk;
+}
+
+/* log-linear interpolation of population at year y.
+   Records with gaps longer than MAXGAP are treated as separate lives of the
+   city (Baghdad's -1800 point must not glow through Roman times).
+
+   THE FALL RULE: once a city has peaked above 100k in its current life, it
+   disappears from the map the moment it drops back below 100k — Rome goes
+   dark in the 5th century, and re-ignites if the record rises again.
+   Where a record simply stops (Chandler drops a declining city from his
+   lists), population is estimated as exponential decay with a 50-year
+   half-life until it crosses the threshold or peters out.
+
+   THE RISING BAR: from 1800 the display threshold sweeps up to 1,000,000
+   (complete by 1830), and from 1900 up to 5,000,000 (complete by 1930) —
+   each era's map shows only its giants, so it stays legible. Dot size and
+   color are renormalized against the current threshold, so a 1M city in
+   1850 glows exactly like a 100k city did in antiquity.
+
+   Beyond the AD 2000 record the timeline runs to 2026: each city's last
+   recorded growth rate (clamped to 0..2%/yr) is extrapolated, marked
+   "estimated".
+
+   Writes result into paP (population), paA (alpha), paEst (estimated),
+   paFall (hidden because below the display threshold). */
+const MAXGAP = 500, HALFLIFE = 50, THRESH = 1e5, THRESH_HI = 1e6, THRESH_MEGA = 5e6;
+const T_START = 1800, T_END = 1830;         // 100k -> 1M sweep
+const T2_START = 1900, T2_END = 1930;       // 1M -> 5M sweep
+let dynThresh = true;                       // false: stats/curve mode, fixed 100k
+function sweep(y, a, b, t0, t1) {
+  if (y >= b) return t1;
+  return Math.exp(Math.log(t0) + (y - a) / (b - a) * Math.log(t1 / t0));
+}
+function threshAt(y) {
+  if (!dynThresh || y <= T_START) return THRESH;
+  if (y <= T2_START) return sweep(y, T_START, T_END, THRESH, THRESH_HI);
+  return sweep(y, T2_START, T2_END, THRESH_HI, THRESH_MEGA);
+}
+function threshLabel(T) {
+  return T <= THRESH ? '100,000' : T === THRESH_HI ? '1,000,000'
+       : T >= THRESH_MEGA ? '5,000,000' : fmtPop(T);
+}
+/* post-record growth rate per city (per year, log space), for the 2000-2026
+   extrapolation */
+const growR = new Float64Array(N);
+for (let i = 0; i < N; i++) {
+  const s = series[i];
+  if (lastYear[i] >= 1900 && s.length >= 2) {
+    const [y1, p1] = s[s.length - 1], [y0, p0] = s[s.length - 2];
+    if (y1 > y0) growR[i] = Math.min(0.02, Math.max(0, Math.log(p1 / p0) / (y1 - y0)));
+  }
+}
+let paP = 0, paA = 0, paEst = 0, paFall = 0;
+function popAlpha(i, y) {
+  const s = series[i];
+  paP = 0; paA = 0; paEst = 0; paFall = 0;
+  if (y < s[0][0]) return;
+  let lo, segEnd;
+  if (y >= s[s.length - 1][0]) { lo = s.length - 1; segEnd = true; }
+  else {
+    let hi = s.length - 1; lo = 0;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m][0] <= y) lo = m; else hi = m; }
+    segEnd = (s[lo + 1][0] - s[lo][0] > MAXGAP);
+  }
+  let p;
+  if (!segEnd) {
+    const y0 = s[lo][0], p0 = s[lo][1], y1 = s[lo + 1][0], p1 = s[lo + 1][1];
+    const t = (y - y0) / (y1 - y0);
+    p = Math.exp(Math.log(p0) + t * (Math.log(p1) - Math.log(p0)));
+  } else if (lo === s.length - 1 && lastYear[i] >= 1900) {
+    const dt = y - s[lo][0];                         // beyond the modern record:
+    p = s[lo][1] * Math.exp(growR[i] * dt);          // extrapolate last growth rate
+    if (dt > 0) paEst = 1;
+  } else {
+    paEst = 1;                                       // record stops: estimated decay
+    p = s[lo][1] * Math.pow(2, -(y - s[lo][0]) / HALFLIFE);
+  }
+  const T = threshAt(y);
+  if (prefMax[i][lo] >= THRESH) {
+    /* this life of the city was great — below the display threshold it goes
+       dark. The ramp sits just BELOW the threshold so cities recorded at a
+       round 100,000 (common in Chandler) stay fully lit. */
+    const a = (p / T - 0.97) / 0.03;
+    if (a <= 0) { paFall = 1; return; }
+    paP = p; paA = Math.min(1, a);
+  } else {
+    let a;
+    if (paEst) {
+      const floor = Math.max(8000, s[lo][1] * 0.2);  // small city: quiet decay to nothing
+      if (p <= floor) return;
+      a = Math.min(1, p / floor - 1);
+    } else a = 1;
+    if (T > THRESH) {                                // industrial cut: embers fade out
+      a *= Math.max(0, (T_END - y) / (T_END - T_START));
+      if (a <= 0) { paFall = 1; return; }
+    }
+    paP = p; paA = a;
+  }
+}
+
+/* precompute: per-point running max within each record segment, plus the
+   exact years of (re)ignitions and falls for flashes and captions.
+   Each threshold only matters within its own era: 100k before 1800,
+   1M in 1800-1900, 10M after 1900.
+   A fall is [year, segmentPeak, captionable] — quiet for the display-line
+   thresholds (dropping below 1M/10M isn't a historical "fall"). */
+const ERAS = [[THRESH, -Infinity, T_START, 1], [THRESH_HI, T_START, T2_START, 0], [THRESH_MEGA, T2_START, Infinity, 0]];
+const prefMax = new Array(N), igniteYears = new Array(N), fallEvents = new Array(N);
+function crossYear(y0, p0, y1, p1, T) {
+  return y0 + (y1 - y0) * (Math.log(T) - Math.log(p0)) / (Math.log(p1) - Math.log(p0));
+}
+for (let i = 0; i < N; i++) {
+  const s = series[i], pm = new Float64Array(s.length);
+  const ig = [], falls = [];
+  let curMax = 0;
+  const segStartIgnite = (j) => {
+    if (s[j][1] >= threshAt(s[j][0])) ig.push(s[j][0]);
+  };
+  const endSegment = (idx, nextStart) => {
+    const pEnd = s[idx][1];
+    if (idx === s.length - 1 && lastYear[i] >= 1900) return;   // modern hold, no decay
+    for (const [TH, gLo, gHi, cap] of ERAS) {
+      if (pEnd < TH) continue;
+      const yf = s[idx][0] + HALFLIFE * Math.log2(pEnd / TH);
+      if (yf < nextStart && yf >= gLo && yf < gHi) falls.push([yf, curMax, cap]);
+    }
+  };
+  segStartIgnite(0);
+  for (let j = 0; j < s.length; j++) {
+    if (j > 0) {
+      if (s[j][0] - s[j - 1][0] > MAXGAP) {          // new life of the city
+        endSegment(j - 1, s[j][0]);
+        segStartIgnite(j);
+        curMax = 0;
+      } else {
+        const y0 = s[j - 1][0], p0 = s[j - 1][1], y1 = s[j][0], p1 = s[j][1];
+        for (const [TH, gLo, gHi, capb] of ERAS) {
+          if (p0 >= TH && p1 < TH) {                 // falls below this era's line
+            const yc = crossYear(y0, p0, y1, p1, TH);
+            if (yc >= gLo && yc < gHi) falls.push([yc, curMax, capb]);
+          }
+          if (p0 < TH && p1 >= TH && (TH > THRESH || curMax >= TH)) {
+            const yc = crossYear(y0, p0, y1, p1, TH); // (re)ignition above the line
+            if (yc >= gLo && yc < gHi) ig.push(yc);
+          }
+        }
+      }
+    }
+    curMax = Math.max(curMax, s[j][1]);
+    pm[j] = curMax;
+  }
+  endSegment(s.length - 1, Infinity);
+  /* extrapolated 2000-2026 growth can carry a city across the display line */
+  if (lastYear[i] >= 1900 && growR[i] > 0) {
+    const sl = s[s.length - 1];
+    for (const [TH, gLo, gHi] of ERAS) {
+      if (sl[1] >= TH) continue;
+      const yc = sl[0] + Math.log(TH / sl[1]) / growR[i];
+      if (yc <= Y1 && yc >= gLo && yc < gHi) ig.push(yc);
+    }
+  }
+  prefMax[i] = pm; igniteYears[i] = ig; fallEvents[i] = falls;
+}
+
+/* ================= map canvas ================= */
+const map = document.getElementById('map');
+const ctx = map.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+let view = { k: 1, tx: 0, ty: 0 };           // affine on top of fitted base coords
+let fit = { s: 1, ox: 0, oy: 0 };
+
+let landPath = null, gratPath = null;
+function buildPaths() {
+  landPath = new Path2D();
+  for (const ring of LAND) {
+    for (let j = 0; j < ring.length; j++) {
+      const p = projRaw(ring[j][0], ring[j][1]);
+      if (j === 0) landPath.moveTo(p[0], p[1]); else landPath.lineTo(p[0], p[1]);
+    }
+    landPath.closePath();
+  }
+  gratPath = new Path2D();
+  for (let lat = -60; lat <= 60; lat += 30) {
+    for (let lon = -180; lon <= 180; lon += 2) {
+      const p = projRaw(lon, lat);
+      if (lon === -180) gratPath.moveTo(p[0], p[1]); else gratPath.lineTo(p[0], p[1]);
+    }
+  }
+  for (let lon = -150; lon <= 180; lon += 30) {
+    for (let lat = -85; lat <= 85; lat += 2) {
+      const p = projRaw(lon, lat);
+      if (lat === -85) gratPath.moveTo(p[0], p[1]); else gratPath.lineTo(p[0], p[1]);
+    }
+  }
+}
+buildPaths();
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  map.width = W * DPR; map.height = H * DPR;
+  map.style.width = W + 'px'; map.style.height = H + 'px';
+  const ex = projRaw(180, 0)[0], ey = projRaw(0, 90)[1];
+  fit.s = Math.min(W / (2 * ex), (H - 90) / (2 * ey)) * 0.96;
+  fit.ox = W / 2; fit.oy = (H - 70) / 2;
+  sizeTimeline();
+}
+window.addEventListener('resize', resize);
+
+/* glow sprites per population tier */
+const TIERS = [
+  { max: 4e4,   core: '255,122,70',  glow: '255,90,40'  },
+  { max: 15e4,  core: '255,165,80',  glow: '255,130,50' },
+  { max: 6e5,   core: '255,200,110', glow: '255,160,70' },
+  { max: 25e5,  core: '255,228,160', glow: '255,190,90' },
+  { max: 1e99,  core: '255,248,225', glow: '255,210,120'}
+];
+const sprites = TIERS.map(t => {
+  const s = document.createElement('canvas'); s.width = s.height = 64;
+  const g = s.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, `rgba(${t.core},1)`);
+  grd.addColorStop(0.18, `rgba(${t.core},.9)`);
+  grd.addColorStop(0.4, `rgba(${t.glow},.32)`);
+  grd.addColorStop(1, `rgba(${t.glow},0)`);
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  return s;
+});
+function tierOf(p) { for (let t = 0; t < TIERS.length; t++) if (p < TIERS[t].max) return t; return 4; }
+
+/* ================= state ================= */
+let year = Y0, playing = false, speedIdx = 1;
+const SPEEDS = [0.5, 1, 2, 4];
+let prevYear = Y0;
+const flashes = [];                            // {bx,by,t0} ignite rings
+const collapses = [];                          // {bx,by,t0} fall implosions
+let hover = -1, pinned = -1;
+const visX = new Float64Array(N), visY = new Float64Array(N), visR = new Float64Array(N);
+const visAlive = new Uint8Array(N);
+
+/* adaptive pace: years of history per real second */
+function pace(y) {
+  if (y < -1000) return 130;
+  if (y < 500)  return 90;
+  if (y < 1000) return 70;
+  if (y < 1500) return 48;
+  if (y < 1700) return 26;
+  if (y < 1850) return 16;
+  if (y < 1950) return 8;
+  return 5;
+}
+
+/* ================= curated milestones ================= */
+const EVENTS = [
+  [-3500, "Uruk — the world's first true city"],
+  [-2560, "The Great Pyramid rises at Giza"],
+  [-1754, "Hammurabi writes his code in Babylon"],
+  [-1177, "Bronze Age collapse — cities of the Near East burn"],
+  [-753,  "Rome founded, by legend, on the Palatine Hill"],
+  [-331,  "Alexander founds Alexandria"],
+  [-221,  "Qin Shi Huang unifies China"],
+  [1,     "Rome approaches one million people"],
+  [330,   "Constantinople is dedicated — the New Rome"],
+  [476,   "The Western Roman Empire falls"],
+  [622,   "The Hijra — Islam begins to reshape three continents"],
+  [762,   "Baghdad founded; soon the largest city on Earth"],
+  [1000,  "Song China booms — Kaifeng, the millennium's metropolis"],
+  [1206,  "Genghis Khan unites the steppe"],
+  [1347,  "The Black Death reaches Europe"],
+  [1453,  "Constantinople falls to the Ottomans"],
+  [1492,  "Columbus crosses the Atlantic"],
+  [1521,  "Tenochtitlan falls — Mexico City rises on its ruins"],
+  [1603,  "Edo, future Tokyo, becomes the shogun's capital"],
+  [1760,  "The Industrial Revolution ignites in Britain"],
+  [1825,  "London — the largest city the world has ever seen"],
+  [1885,  "Skyscrapers, subways, electric light"],
+  [1950,  "The age of the megacity begins"],
+  [2000,  "Nearly half of humanity now lives in cities"],
+  [2007,  "For the first time, most humans live in cities"]
+];
+let captionTimer = null;
+function showCaption(y, text) {
+  const el = document.getElementById('caption');
+  el.querySelector('.cy').textContent = fmtYear(y);
+  el.querySelector('.ct').textContent = text;
+  el.classList.add('show');
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => el.classList.remove('show'), 4200);
+}
+
+/* ================= formatting ================= */
+function fmtYear(y) { y = Math.round(y); return y < 0 ? (-y) + ' BC' : 'AD ' + y; }
+function fmtPop(p) {
+  if (p >= 1e6) return (p / 1e6).toFixed(p >= 1e7 ? 0 : 1) + 'M';
+  if (p >= 1e4) return Math.round(p / 1e3) + 'k';
+  return Math.round(p).toLocaleString();
+}
+
+/* ================= render ================= */
+function radiusFor(p) { return Math.max(1.6, 0.85 * Math.sqrt(p / 1e4)) ; }
+
+function render() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#050810';
+  ctx.fillRect(0, 0, W, H);
+
+  const k = fit.s * view.k;
+  const tx = fit.ox + view.tx, ty = fit.oy + view.ty;
+  ctx.setTransform(DPR * k, 0, 0, DPR * -k, DPR * tx, DPR * ty); // -k: projection y is up
+
+  ctx.fillStyle = '#0d131e';
+  ctx.fill(landPath);
+  ctx.strokeStyle = 'rgba(90,120,170,.18)';
+  ctx.lineWidth = 0.8 / k;
+  ctx.stroke(landPath);
+  ctx.strokeStyle = 'rgba(80,110,160,.05)';
+  ctx.lineWidth = 0.6 / k;
+  ctx.stroke(gratPath);
+
+  /* cities — screen space, additive */
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'lighter';
+  const rScale = Math.pow(view.k, 0.35);
+  const T = threshAt(year);
+  const tScale = THRESH / T;        // renormalize size+color: the threshold city
+                                    // always glows like a 100k city did in antiquity
+  let countT = 0, total = 0, biggest = -1, biggestPop = 0, nAlive = 0;
+
+  /* total urban population is counted across ALL recorded cities (fixed 100k
+     fall rule), independent of the display threshold */
+  dynThresh = false;
+  for (let i = 0; i < N; i++) { popAlpha(i, year); total += paP * paA; }
+  dynThresh = true;
+
+  for (let i = 0; i < N; i++) {
+    visAlive[i] = 0;
+    popAlpha(i, year);
+    if (paA <= 0 || paP <= 0) continue;
+    const p = paP, a = paA;
+    if (a > 0.5) { if (p >= T) countT++; if (p > biggestPop) { biggestPop = p; biggest = i; } }
+    const x = k * baseX[i] + tx, y = -k * baseY[i] + ty;
+    if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
+    const r = radiusFor(p * tScale) * rScale;
+    const t = tierOf(p * tScale);
+    ctx.globalAlpha = a * (t >= 3 ? 1 : 0.88);
+    const d = r * 5;
+    ctx.drawImage(sprites[t], x - d / 2, y - d / 2, d, d);
+    visAlive[i] = 1; visX[i] = x; visY[i] = y; visR[i] = Math.max(r * 1.6, 5);
+    nAlive++;
+  }
+  ctx.globalAlpha = 1;
+
+  /* ignite flashes */
+  const now = performance.now();
+  for (let f = flashes.length - 1; f >= 0; f--) {
+    const fl = flashes[f];
+    const t = (now - fl.t0) / 900;
+    if (t >= 1) { flashes.splice(f, 1); continue; }
+    const x = k * fl.bx + tx, y = -k * fl.by + ty;
+    ctx.strokeStyle = `rgba(255,217,160,${(1 - t) * 0.85})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, 3 + t * 22, 0, 6.2832);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* fall implosions — a crimson ring closing in on the dying city */
+  for (let f = collapses.length - 1; f >= 0; f--) {
+    const fl = collapses[f];
+    const t = (now - fl.t0) / 1100;
+    if (t >= 1) { collapses.splice(f, 1); continue; }
+    const x = k * fl.bx + tx, y = -k * fl.by + ty;
+    ctx.strokeStyle = `rgba(255,82,60,${(1 - t) * 0.9})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(x, y, 3 + (1 - t) * 20, 0, 6.2832);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255,110,80,${(1 - t) * 0.5})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, 6.2832);
+    ctx.fill();
+  }
+
+  /* hover / pinned halo */
+  for (const idx of [hover, pinned]) {
+    if (idx < 0 || !visAlive[idx]) continue;
+    ctx.strokeStyle = idx === pinned ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.55)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(visX[idx], visY[idx], visR[idx] + 3, 0, 6.2832);
+    ctx.stroke();
+  }
+
+  return { countT, total, biggest, biggestPop, T };
+}
+
+/* ================= HUD ================= */
+const yearEl = document.getElementById('year');
+const statsEl = document.getElementById('stats');
+const rowsEl = document.getElementById('rows');
+let lastBoard = 0;
+
+function updateHUD(info) {
+  const y = Math.round(year);
+  yearEl.innerHTML = (y < 0 ? (-y) : y) + '<span class="era">' + (y < 0 ? 'BC' : 'AD') + '</span>';
+  const lbl = threshLabel(info.T);
+  let s = `<b>${info.countT.toLocaleString()}</b> cities over ${lbl}<br>` +
+          `<b>${fmtPop(info.total)}</b> people in recorded cities`;
+  if (info.biggest >= 0)
+    s += `<br>largest: <b class="big-city">${names[info.biggest]}</b> · <b>${fmtPop(info.biggestPop)}</b>`;
+  statsEl.innerHTML = s;
+
+  const now = performance.now();
+  if (now - lastBoard > 250) {
+    lastBoard = now;
+    const top = [];
+    for (let i = 0; i < N; i++) {
+      popAlpha(i, year);
+      if (paA > 0.5 && paP > 0) top.push([paP, i]);
+    }
+    top.sort((a, b) => b[0] - a[0]);
+    const mx = top.length ? top[0][0] : 1;
+    let html = '';
+    for (let r = 0; r < Math.min(8, top.length); r++) {
+      const [p, i] = top[r];
+      html += `<div class="brow"><span class="rank">${r + 1}</span><span class="bname">${names[i]}</span>` +
+              `<span class="bpop">${fmtPop(p)}</span><span class="bar" style="width:${(p / mx * 100).toFixed(1)}%"></span></div>`;
+    }
+    rowsEl.innerHTML = html;
+  }
+}
+
+/* ================= timeline ================= */
+const tl = document.getElementById('timeline');
+const tctx = tl.getContext('2d');
+let tlW = 0, tlH = 66;
+let totalsCurve = null;
+
+function computeCurve() {
+  const pts = [];
+  let mx = 0;
+  dynThresh = false;                 // curve shows all recorded urban population
+  for (let y = Y0; y <= Y1; y += 10) {
+    let t = 0;
+    for (let i = 0; i < N; i++) {
+      popAlpha(i, y);
+      t += paP * paA;
+    }
+    pts.push(t); mx = Math.max(mx, t);
+  }
+  dynThresh = true;
+  totalsCurve = { pts, mx };
+}
+
+function sizeTimeline() {
+  tlW = tl.clientWidth || (W - 44);
+  tl.width = tlW * DPR; tl.height = tlH * DPR;
+  drawTimeline();
+}
+function yearToX(y) { return (y - Y0) / (Y1 - Y0) * tlW; }
+function xToYear(x) { return Y0 + Math.max(0, Math.min(1, x / tlW)) * (Y1 - Y0); }
+
+function drawTimeline() {
+  if (!totalsCurve) return;
+  tctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  tctx.clearRect(0, 0, tlW, tlH);
+  const baseY = tlH - 16;
+
+  /* total urban population area (log scale, so the ancient world is visible) */
+  tctx.beginPath();
+  tctx.moveTo(0, baseY);
+  const { pts, mx } = totalsCurve;
+  const lgLo = Math.log(3e4), lgHi = Math.log(mx);
+  for (let j = 0; j < pts.length; j++) {
+    const x = (j / (pts.length - 1)) * tlW;
+    const h = pts[j] <= 3e4 ? 0 : (Math.log(pts[j]) - lgLo) / (lgHi - lgLo) * (baseY - 6);
+    tctx.lineTo(x, baseY - h);
+  }
+  tctx.lineTo(tlW, baseY);
+  tctx.closePath();
+  const grd = tctx.createLinearGradient(0, 0, 0, baseY);
+  grd.addColorStop(0, 'rgba(255,198,110,.55)');
+  grd.addColorStop(1, 'rgba(255,140,60,.08)');
+  tctx.fillStyle = grd;
+  tctx.fill();
+
+  /* played portion overlay */
+  const px = yearToX(year);
+  tctx.save();
+  tctx.beginPath(); tctx.rect(px, 0, tlW - px, tlH); tctx.clip();
+  tctx.fillStyle = 'rgba(5,8,16,.55)';
+  tctx.fillRect(0, 0, tlW, baseY);
+  tctx.restore();
+
+  /* axis + ticks */
+  tctx.strokeStyle = 'rgba(255,255,255,.18)';
+  tctx.beginPath(); tctx.moveTo(0, baseY + .5); tctx.lineTo(tlW, baseY + .5); tctx.stroke();
+  tctx.fillStyle = 'rgba(139,147,167,.85)';
+  tctx.font = '10px system-ui';
+  tctx.textAlign = 'center';
+  const ticks = [-3500, -3000, -2500, -2000, -1500, -1000, -500, 1, 500, 1000, 1500, 2000];
+  const minGap = tlW < 700 ? 80 : 50;
+  let lastX = -1e9;
+  for (const ty of ticks) {
+    const x = yearToX(ty);
+    if (x - lastX < minGap) continue;
+    lastX = x;
+    tctx.fillRect(x - .5, baseY, 1, 4);
+    const lx = Math.max(26, Math.min(tlW - 26, x));
+    tctx.fillText(ty < 0 ? (-ty) + ' BC' : (ty === 1 ? 'AD 1' : '' + ty), lx, baseY + 14);
+  }
+
+  /* event markers */
+  tctx.fillStyle = 'rgba(255,198,110,.5)';
+  for (const [ey] of EVENTS) {
+    const x = yearToX(ey);
+    tctx.fillRect(x - .5, baseY - 3, 1, 3);
+  }
+
+  /* scrubber */
+  tctx.fillStyle = '#ffc66e';
+  tctx.fillRect(px - 1, 4, 2, baseY - 4);
+  tctx.beginPath();
+  tctx.arc(px, baseY, 4.5, 0, 6.2832);
+  tctx.fill();
+}
+
+/* timeline interaction */
+let scrubbing = false;
+tl.addEventListener('pointerdown', e => {
+  scrubbing = true; tl.setPointerCapture(e.pointerId);
+  setYear(xToYear(e.offsetX), true);
+});
+tl.addEventListener('pointermove', e => { if (scrubbing) setYear(xToYear(e.offsetX), true); });
+tl.addEventListener('pointerup', () => scrubbing = false);
+
+function setYear(y, scrub) {
+  year = Math.max(Y0, Math.min(Y1, y));
+  if (scrub) prevYear = year;     // no ignite flashes / captions while scrubbing
+}
+
+/* ================= map interaction ================= */
+let dragging = false, dx0 = 0, dy0 = 0, moved = 0;
+map.addEventListener('pointerdown', e => {
+  dragging = true; moved = 0; dx0 = e.clientX; dy0 = e.clientY;
+  map.classList.add('dragging');
+  map.setPointerCapture(e.pointerId);
+});
+map.addEventListener('pointermove', e => {
+  if (dragging) {
+    view.tx += e.clientX - dx0; view.ty += e.clientY - dy0;
+    moved += Math.abs(e.clientX - dx0) + Math.abs(e.clientY - dy0);
+    dx0 = e.clientX; dy0 = e.clientY;
+  } else {
+    hover = pick(e.clientX, e.clientY);
+    updateTip(e.clientX, e.clientY);
+  }
+});
+map.addEventListener('pointerup', e => {
+  dragging = false; map.classList.remove('dragging');
+  if (moved < 5) {
+    const idx = pick(e.clientX, e.clientY);
+    pinned = (idx === pinned) ? -1 : idx;
+    updateCard();
+  }
+});
+map.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f = Math.exp(-e.deltaY * 0.0014);
+  const k2 = Math.max(0.7, Math.min(45, view.k * f));
+  const ratio = k2 / view.k;
+  /* zoom toward cursor */
+  const cx = e.clientX - fit.ox, cy = e.clientY - fit.oy;
+  view.tx = cx - (cx - view.tx) * ratio;
+  view.ty = cy - (cy - view.ty) * ratio;
+  view.k = k2;
+}, { passive: false });
+
+function pick(mx, my) {
+  let best = -1, bd = 1e9;
+  for (let i = 0; i < N; i++) {
+    if (!visAlive[i]) continue;
+    const d = Math.hypot(visX[i] - mx, visY[i] - my);
+    if (d < Math.max(visR[i] + 4, 9) && d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+const tip = document.getElementById('tip');
+function updateTip(mx, my) {
+  if (hover < 0) { tip.style.display = 'none'; return; }
+  popAlpha(hover, year);
+  const aka = others[hover] ? ` · ${others[hover]}` : '';
+  tip.innerHTML = `<div class="tn">${names[hover]}${aka}</div><div class="tc">${countries[hover]}</div>` +
+    `<div class="tp">${fmtPop(paP)} people${paEst ? ' (estimated)' : ''} · ${fmtYear(year)}</div>` +
+    `<div class="tc">first recorded ${fmtYear(firstYear[hover])}</div>`;
+  tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.min(W - r.width - 10, mx + 16) + 'px';
+  tip.style.top = Math.max(8, my - r.height - 12) + 'px';
+}
+
+/* ================= pinned card ================= */
+const card = document.getElementById('card');
+card.querySelector('.x').addEventListener('click', () => { pinned = -1; updateCard(); });
+function updateCard() {
+  if (pinned < 0) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  card.querySelector('.cn').textContent = names[pinned] + (others[pinned] ? ' · ' + others[pinned] : '');
+  card.querySelector('.cc').textContent = countries[pinned];
+  drawSpark();
+}
+function drawSpark() {
+  if (pinned < 0) return;
+  const cv = card.querySelector('canvas'), g = cv.getContext('2d');
+  const s = series[pinned];
+  popAlpha(pinned, year);
+  card.querySelector('.cp').textContent = (paA > 0 && paP > 0)
+    ? `${fmtPop(paP)} people${paEst ? ' (estimated)' : ''} · ${fmtYear(year)}`
+    : (paFall ? (threshAt(year) > THRESH ? `below ${threshLabel(threshAt(year))} — off the map · ${fmtYear(year)}`
+                                         : `fallen — below 100,000 · ${fmtYear(year)}`)
+              : `no record · ${fmtYear(year)}`);
+  card.querySelector('.cr').textContent =
+    `recorded ${fmtYear(s[0][0])} – ${fmtYear(s[s.length - 1][0])} · peak ${fmtPop(peakPop[pinned])}`;
+  const w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  const lo = Math.log(500), hi = Math.log(peakPop[pinned] * 1.15);
+  const xOf = y => (y - s[0][0]) / Math.max(1, s[s.length - 1][0] - s[0][0]) * (w - 8) + 4;
+  const yOf = p2 => h - 6 - (Math.log(Math.max(500, p2)) - lo) / (hi - lo) * (h - 14);
+  g.beginPath();
+  for (let j = 0; j < s.length; j++) {
+    const x = xOf(s[j][0]), yy = yOf(s[j][1]);
+    if (j === 0 || s[j][0] - s[j - 1][0] > MAXGAP) g.moveTo(x, yy); else g.lineTo(x, yy);
+  }
+  g.strokeStyle = '#ffc66e'; g.lineWidth = 2.5; g.stroke();
+  g.fillStyle = '#ffc66e';
+  for (let j = 0; j < s.length; j++) {
+    g.beginPath(); g.arc(xOf(s[j][0]), yOf(s[j][1]), 2, 0, 6.2832); g.fill();
+  }
+  if (year >= s[0][0] && year <= s[s.length - 1][0]) {
+    const x = xOf(year);
+    g.fillStyle = 'rgba(255,255,255,.7)';
+    g.fillRect(x - 1, 4, 2, h - 8);
+  }
+}
+
+/* ================= controls ================= */
+const playBtn = document.getElementById('play');
+const speedBtn = document.getElementById('speed');
+const speedLbl = document.getElementById('speedlbl');
+function setPlaying(v) {
+  playing = v;
+  playBtn.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
+  if (playing && year >= Y1 - 0.5) { year = Y0; prevYear = Y0; }
+}
+playBtn.addEventListener('click', () => setPlaying(!playing));
+speedBtn.addEventListener('click', () => {
+  speedIdx = (speedIdx + 1) % SPEEDS.length;
+  speedBtn.textContent = SPEEDS[speedIdx] + '×';
+});
+document.getElementById('restart').addEventListener('click', () => { year = Y0; prevYear = Y0; setPlaying(true); });
+document.getElementById('info').addEventListener('click', () => about.style.display = 'block');
+const about = document.getElementById('about');
+about.addEventListener('click', e => { if (e.target === about) about.style.display = 'none'; });
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.code === 'ArrowRight') { setYear(year + (e.shiftKey ? 100 : 10), true); }
+  else if (e.code === 'ArrowLeft')  { setYear(year - (e.shiftKey ? 100 : 10), true); }
+  else if (e.code === 'Escape') { about.style.display = 'none'; pinned = -1; updateCard(); }
+});
+
+/* ================= main loop ================= */
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000);
+  lastT = t;
+
+  if (playing && !scrubbing) {
+    const dy = pace(year) * SPEEDS[speedIdx] * dt;
+    const ny = Math.min(Y1, year + dy);
+
+    /* ignite flashes + captions for everything crossed this tick */
+    if (ny > prevYear) {
+      for (let i = 0; i < N; i++) {
+        for (const iy of igniteYears[i]) {
+          if (iy > prevYear && iy <= ny) {
+            flashes.push({ bx: baseX[i], by: baseY[i], t0: t });
+            if (flashes.length > 60) flashes.shift();
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        for (const [fy, peak, cap] of fallEvents[i]) {
+          if (fy > prevYear && fy <= ny) {
+            collapses.push({ bx: baseX[i], by: baseY[i], t0: t });
+            if (collapses.length > 40) collapses.shift();
+            if (cap && peak >= 250000) showCaption(fy, `${names[i]} falls`);
+            break;
+          }
+        }
+      }
+      for (const [ey, txt] of EVENTS) {
+        if (ey > prevYear && ey <= ny) showCaption(ey, txt);
+      }
+    }
+    prevYear = ny;
+    year = ny;
+    if (year >= Y1) setPlaying(false);
+  }
+
+  speedLbl.textContent = playing ? `${Math.round(pace(year) * SPEEDS[speedIdx])} yrs/sec` : '';
+  const info = render();
+  updateHUD(info);
+  drawTimeline();
+  if (pinned >= 0 && (playing || scrubbing)) drawSpark();
+  requestAnimationFrame(frame);
+}
+
+resize();
+computeCurve();
+sizeTimeline();
+setPlaying(true);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

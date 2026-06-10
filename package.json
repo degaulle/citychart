@@ -1,0 +1,15 @@
+{
+  "name": "citychart",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Every City, Every Year — 5,700 years of urbanization in one scrubbable map",
+  "scripts": {
+    "start": "serve -l ${PORT:-3000} ."
+  },
+  "dependencies": {
+    "serve": "^14.2.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
